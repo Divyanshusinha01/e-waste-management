@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RequestStatus {
+  PENDING
+  ASSIGNED
+  COLLECTED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+model Customer {
+  customerId Int                 @id @default(autoincrement()) @map("customer_id")
+  name       String
+  email      String              @unique
+  phone      String
+  address    String
+  createdAt  DateTime            @default(now()) @map("created_at")
+  requests   CollectionRequest[]
+
+  @@map("customer")
+}
+
+model CollectionCenter {
+  centerId   Int                 @id @default(autoincrement()) @map("center_id")
+  centerName String              @unique @map("center_name")
+  location   String
+  contact    String
+  collectors Collector[]
+  requests   CollectionRequest[]
+
+  @@map("collection_center")
+}
+
+model Collector {
+  collectorId Int                 @id @default(autoincrement()) @map("collector_id")
+  name        String
+  phone       String
+  centerId    Int                 @map("center_id")
+  center      CollectionCenter    @relation(fields: [centerId], references: [centerId], onDelete: Restrict)
+  requests    CollectionRequest[]
+
+  @@index([centerId])
+  @@map("collector")
+}
+
+model WasteCategory {
+  categoryId   Int           @id @default(autoincrement()) @map("category_id")
+  categoryName String        @unique @map("category_name")
+  description  String
+  items        RequestItem[]
+
+  @@map("waste_category")
+}
+
+model CollectionRequest {
+  requestId   Int              @id @default(autoincrement()) @map("request_id")
+  requestDate DateTime         @default(now()) @map("request_date")
+  status      RequestStatus    @default(PENDING)
+  customerId  Int              @map("customer_id")
+  centerId    Int?             @map("center_id")
+  collectorId Int?             @map("collector_id")
+  customer    Customer         @relation(fields: [customerId], references: [customerId], onDelete: Restrict)
+  center      CollectionCenter? @relation(fields: [centerId], references: [centerId], onDelete: Restrict)
+  collector   Collector?       @relation(fields: [collectorId], references: [collectorId], onDelete: Restrict)
+  items       RequestItem[]
+
+  @@index([customerId])
+  @@index([centerId])
+  @@index([collectorId])
+  @@index([status, requestDate])
+  @@map("collection_request")
+}
+
+model RequestItem {
+  itemId     Int               @id @default(autoincrement()) @map("item_id")
+  quantity   Int
+  weight     Decimal           @db.Decimal(10, 2)
+  requestId  Int               @map("request_id")
+  categoryId Int               @map("category_id")
+  request    CollectionRequest @relation(fields: [requestId], references: [requestId], onDelete: Cascade)
+  category   WasteCategory     @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  recycling  RecyclingRecord[]
+
+  @@index([requestId])
+  @@index([categoryId])
+  @@map("request_item")
+}
+
+model RecyclingFacility {
+  facilityId   Int                @id @default(autoincrement()) @map("facility_id")
+  facilityName String             @unique @map("facility_name")
+  location     String
+  contact      String
+  records      RecyclingRecord[]
+
+  @@map("recycling_facility")
+}
+
+model RecyclingRecord {
+  recordId         Int                @id @default(autoincrement()) @map("record_id")
+  processingDate   DateTime           @map("processing_date")
+  recoveredWeight  Decimal            @db.Decimal(10, 2) @map("recovered_weight")
+  itemId           Int                @map("item_id")
+  facilityId       Int                @map("facility_id")
+  item             RequestItem        @relation(fields: [itemId], references: [itemId], onDelete: Restrict)
+  facility         RecyclingFacility  @relation(fields: [facilityId], references: [facilityId], onDelete: Restrict)
+  disposal         DisposalRecord?
+
+  @@index([itemId])
+  @@index([facilityId])
+  @@map("recycling_record")
+}
+
+model DisposalRecord {
+  disposalId     Int             @id @default(autoincrement()) @map("disposal_id")
+  disposalMethod String          @map("disposal_method")
+  disposalDate   DateTime        @map("disposal_date")
+  recordId       Int             @unique @map("record_id")
+  recycling      RecyclingRecord @relation(fields: [recordId], references: [recordId], onDelete: Restrict)
+
+  @@map("disposal_record")
+}
